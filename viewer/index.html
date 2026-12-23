@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Robot Path Planning Simulator</title>
+<meta name="description" content="Watch six path planning algorithms, including A*, Dijkstra, Theta* and RRT, search seven maps side by side while a simulated robot drives each route.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#fff,#14171c);--ink:light-dark(#191919,#efefef);--soft:light-dark(#5c5c5c,#a6a6a6);
+  --rule:light-dark(#dedede,#343a42);--band:light-dark(#123f7a,#0c2a52);--sheet:light-dark(#fff,#191919);
+  --wall:light-dark(#26303c,#8d98a5);--near:light-dark(#d6e8fd,#0e3d7e);--far:light-dark(#519ced,#2f86e6);
+  --path:light-dark(#e2570f,#ff8a4c);--track:light-dark(#191919,#fff);--bar:light-dark(#257de0,#338ced);
+  --act:#ffb03a;--act-ink:#1b1200}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,3.5vw,48px) max(4vw,16px)}
+.in{max-width:1240px;margin:auto}
+.blue{background:var(--band);color:#fff}
+h1{font-size:clamp(30px,4.4vw,46px);line-height:1.05;margin:0 0 10px;letter-spacing:-.02em}
+h2{font-size:clamp(22px,2.6vw,30px);line-height:1.15;margin:0 0 6px;letter-spacing:-.01em}
+p{max-width:70ch;margin:0 0 16px}
+.blue p{color:#dbe7f7}
+button,select{font:inherit;color:inherit;border:0;border-radius:6px;min-height:44px;padding:0 14px;cursor:pointer}
+:focus-visible{outline:3px solid var(--act);outline-offset:2px}
+.maps{display:flex;gap:6px;flex-wrap:wrap;margin:18px 0 12px}
+.maps button{background:#ffffff1f;color:#fff}
+.maps button:hover{background:#ffffff38}
+.maps button[aria-pressed=true]{background:#fff;color:#123f7a;font-weight:650}
+.play{display:flex;gap:10px;align-items:center;margin:0 0 16px}
+.play button{background:var(--act);color:var(--act-ink);font-weight:650;flex:none;min-width:92px}
+.play input{flex:1;accent-color:var(--act);height:44px;margin:0}
+.play select{background:#ffffff1f;color:#fff;flex:none}
+.play option{color:#191919;background:#fff}
+.race{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+figure{margin:0;background:var(--sheet);color:var(--ink);border-radius:6px;padding:10px 12px 12px}
+figure h3{margin:0;font-size:17px;line-height:1.3}
+figure p{margin:0 0 6px;font-size:14px;color:var(--soft);min-height:1.5em;font-variant-numeric:tabular-nums}
+.blue figure p{color:var(--soft)}
+canvas{display:block;width:100%;aspect-ratio:49/33}
+dl{display:flex;flex-wrap:wrap;gap:2px 16px;margin:8px 0 0;font-size:14px}
+dl div{display:flex;gap:5px}
+dt{color:var(--soft)}dd{margin:0;font-weight:650;font-variant-numeric:tabular-nums}
+.key{display:flex;flex-wrap:wrap;gap:6px 20px;margin:14px 0 0;font-size:14px;color:#dbe7f7}
+.key span{display:inline-flex;align-items:center;gap:7px}
+.key i{display:inline-block;width:26px;height:10px;border-radius:2px;background:#fff}
+.key .cells{background:linear-gradient(90deg,var(--near),var(--far));box-shadow:0 0 0 1px #ffffff66}
+.key .plan{height:4px;background:#ff8a4c}.key .bot{width:12px;height:12px;border-radius:50%;background:var(--track);box-shadow:0 0 0 2px var(--sheet)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:9px 14px 9px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+thead th{font-size:14px;font-weight:500;color:var(--soft);vertical-align:bottom;line-height:1.3}
+tbody th{font-weight:650;white-space:nowrap}
+#t2{table-layout:fixed;min-width:860px}
+td b{display:block;height:4px;border-radius:0 2px 2px 0;background:var(--bar);margin-top:5px;min-width:1px}
+.pick{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 12px}
+.pick select{background:var(--bg);border:1px solid var(--soft)}
+section+section{margin-top:clamp(32px,4vw,56px)}
+.note{color:var(--soft);font-size:14px;margin:10px 0 0}
+.how{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 48px}
+.how ul{margin:0;padding-left:1.1em}.how li{margin-bottom:8px;max-width:62ch}
+@media(max-width:900px){.race{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){
+  .race{gap:8px}figure{padding:8px}figure h3{font-size:15px}.how{grid-template-columns:minmax(0,1fr)}
+  .play{flex-wrap:wrap}.play input{order:3;flex:1 0 100%}
+  table{font-size:14px}#t2{min-width:0}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}
+  .stack td{display:grid;grid-template-columns:9em minmax(0,1fr);border:0;padding:3px 0}
+  .stack th{border:0;padding:0}.stack td::before{content:attr(data-l);color:var(--soft);grid-row:span 2}
+}
+</style>
+</head>
+<body>
+<header class="band blue"><div class="in">
+  <h1>Robot Path Planning Simulator</h1>
+  <p id="intro">Six planners, one robot, seven maps. Each planner searches the same floor plan at the same number of cells per second. When it finds a route, the robot drives it.</p>
+  <div class="maps" id="maps" role="group" aria-label="Map"></div>
+  <div class="play">
+    <button id="toggle" type="button">Pause</button>
+    <input id="time" type="range" min="0" max="1000" value="0" aria-label="Position in the replay">
+    <select id="speed" aria-label="Replay speed"><option value="0.5">Half speed</option><option value="1" selected>Normal speed</option><option value="3">Triple speed</option></select>
+  </div>
+  <div class="race" id="race"></div>
+  <div class="key">
+    <span><i class="cells"></i>Explored, first to last</span>
+    <span><i class="plan"></i>Planned path</span>
+    <span><i class="bot"></i>Robot and the track it drove</span>
+    <span>S start, G goal</span>
+  </div>
+</div></header>
+<main class="band"><div class="in">
+  <section>
+    <h2 id="one"></h2>
+    <p id="about"></p>
+    <div class="scroll"><table class="stack" id="t1"></table></div>
+    <p class="note" id="n1"></p>
+  </section>
+  <section>
+    <h2>Every map compared</h2>
+    <div class="pick"><label for="metric">Show</label><select id="metric"></select><span id="better" class="note" style="margin:0"></span></div>
+    <div class="scroll"><table class="stack" id="t2"></table></div>
+    <p class="note" id="n2"></p>
+  </section>
+  <section>
+    <h2>How to read the numbers</h2>
+    <div class="how">
+      <ul>
+        <li><strong>Path accuracy</strong> is the true shortest distance divided by the length of the planned path. The true shortest distance is worked out separately and exactly, so 100% cannot be beaten.</li>
+        <li><strong>Nodes explored</strong> counts the cells a planner examined. For RRT it counts the points in its random tree, so compare it with the others loosely.</li>
+        <li><strong>Planning time</strong> is for plain Python on one laptop. Compare the planners with each other, not with other software.</li>
+        <li><strong>Follow error</strong> is the robot's average distance from the planned path while driving.</li>
+      </ul>
+      <ul>
+        <li>Dijkstra, A*, weighted A* and greedy can only turn in steps of 45 degrees, which is why A* is below 100% even though it finds the best path of that kind.</li>
+        <li>RRT gives up after 5,000 random samples. Its path and driving numbers cover only the routes it solved, and in the maze those were shorter than average.</li>
+        <li>The robot has simulated motor and position errors. This is a simplified 2D model, not Gazebo or a real robot: no wheel slip, moving obstacles or sensor-built map.</li>
+      </ul>
+    </div>
+  </section>
+</div></main>
+<script src="data.js"></script>
+<script>
+{
+const D = window.SIM, $ = id => document.getElementById(id);
+const DRIVE = 8, SEARCH_S = 6; // the drive replays 8x faster than real time; the longest search takes 6 s
+const avg = Object.fromEntries(D.summary.map(s => [s.map + '|' + s.planner, s]));
+const METRICS = [
+  ['solved_pct', 'Routes solved', v => Math.round(v) + '%', 'Higher is better', 100],
+  ['plan_ms', 'Planning time', v => v.toFixed(v < 10 ? 2 : 0) + ' ms', 'Lower is better'],
+  ['nodes', 'Nodes explored', v => Math.round(v).toLocaleString('en'), 'Lower is better'],
+  ['accuracy_pct', 'Path accuracy', v => v.toFixed(1) + '%', 'Higher is better', 100],
+  ['turns', 'Turns', v => v.toFixed(1), 'Lower is better'],
+  ['drive_s', 'Drive time', v => v.toFixed(1) + ' s', 'Lower is better'],
+  ['follow_error_cm', 'Follow error', v => v.toFixed(2) + ' cm', 'Lower is better'],
+];
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let map, panels = [], colours, t = 0, total = 1, rate = 1, playing = !still, last = 0;
+
+// Canvas needs real colour values, so read the CSS ones through a hidden element
+function readColours() {
+  const probe = document.body.appendChild(document.createElement('span'));
+  const get = name => { probe.style.color = `var(--${name})`; return getComputedStyle(probe).color.match(/[\d.]+/g).slice(0, 3).map(Number); };
+  colours = Object.fromEntries(['sheet', 'wall', 'near', 'far', 'path', 'track'].map(n => [n, get(n)]));
+  probe.remove();
+}
+const rgb = c => `rgb(${c.join()})`;
+const mix = f => rgb(colours.near.map((v, i) => Math.round(v + (colours.far[i] - v) * f)));
+
+function draw(p) {
+  const { canvas, run, count } = p, c = canvas.getContext('2d');
+  const w = canvas.clientWidth, k = w / D.width, dpr = devicePixelRatio || 1;
+  const pw = Math.round(w * dpr), ph = Math.round(w * D.height / D.width * dpr);
+  if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; }
+  c.setTransform(dpr * k, 0, 0, dpr * k, 0, 0); // from here on, one unit is one cell
+  c.fillStyle = rgb(colours.sheet); c.fillRect(0, 0, D.width, D.height);
+  c.lineCap = c.lineJoin = 'round';
+
+  const n = Math.min(count, Math.floor(t * rate)), e = run.explored;
+  if (run.tree) {
+    c.lineWidth = Math.max(.22, 1.1 / k);
+    for (let i = 0; i < n; i++) {
+      c.strokeStyle = mix(.45 + .55 * i / count);
+      c.beginPath(); c.moveTo(e[4 * i], e[4 * i + 1]); c.lineTo(e[4 * i + 2], e[4 * i + 3]); c.stroke();
+    }
+  } else for (let i = 0; i < n; i++) {
+    c.fillStyle = mix(i / count);
+    c.fillRect(e[i] % D.width, Math.floor(e[i] / D.width), 1.03, 1.03);
+  }
+  c.fillStyle = rgb(colours.wall); c.beginPath(); // one shape, so no seams show between cells
+  map.walls.forEach((row, y) => { for (let x = 0; x < D.width; x++) if (row[x] === '#') c.rect(x, y, 1, 1); });
+  c.fill();
+
+  const line = (pts, stride, upto, colour, width) => {
+    c.strokeStyle = colour; c.lineWidth = Math.max(width, width * 6 / k); c.beginPath();
+    for (let i = 0; i < upto; i++) c.lineTo(pts[i * stride], pts[i * stride + 1]);
+    c.stroke();
+  };
+  const found = t * rate >= count, frames = run.robot.length / 3;
+  let status = `Searching: ${n.toLocaleString('en')} ${run.tree ? 'tree points' : 'cells'}`;
+  let bot = [map.start[0] + .5, map.start[1] + .5, 0];
+  if (found && !frames) status = 'No route found in 5,000 samples';
+  if (found && frames) {
+    const s = (t - count / rate) * DRIVE, f = Math.min(frames - 1, Math.floor(s / D.frame_s));
+    line(run.path, 2, run.path.length / 2, rgb(colours.path), .5);
+    line(run.robot, 3, f + 1, rgb(colours.track), .28);
+    bot = run.robot.slice(3 * f, 3 * f + 3);
+    status = f < frames - 1 ? `Driving: ${(f * D.frame_s).toFixed(1)} s` : `Arrived after ${run.row.drive_s.toFixed(1)} s`;
+  }
+  c.font = `700 ${Math.max(2.4, 11 / k)}px system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (const [cell, label] of [[map.start, 'S'], [map.goal, 'G']]) {
+    const r = Math.max(1.5, 7 / k), x = cell[0] + .5, y = cell[1] + .5;
+    c.fillStyle = rgb(colours.path); c.beginPath(); c.arc(x, y, r, 0, 7); c.fill();
+    c.fillStyle = rgb(colours.sheet); c.fillText(label, x, y + .12);
+  }
+  if (found && frames) { // drawn larger than life on small screens so it stays visible
+    const r = Math.max(D.radius * 1.5, 5 / k);
+    c.fillStyle = rgb(colours.track); c.strokeStyle = rgb(colours.sheet); c.lineWidth = r * .35;
+    c.beginPath(); c.arc(bot[0], bot[1], r, 0, 7); c.fill(); c.stroke();
+    c.beginPath(); c.moveTo(bot[0], bot[1]); c.lineTo(bot[0] + Math.cos(bot[2]) * r * .8, bot[1] + Math.sin(bot[2]) * r * .8); c.stroke();
+  }
+  if (p.status.textContent !== status) p.status.textContent = status;
+}
+
+function render() { panels.forEach(draw); $('time').value = Math.round(1000 * t / total); }
+function label() { $('toggle').textContent = playing ? 'Pause' : t >= total ? 'Replay' : 'Play'; }
+function tick(now) {
+  if (playing) {
+    t = Math.min(total, t + Math.min(.1, (now - last) / 1000) * $('speed').value);
+    if (t >= total) { playing = false; label(); }
+    render();
+  }
+  last = now;
+  requestAnimationFrame(tick);
+}
+
+function table(el, corner, heads, rows) {
+  // rows: [name, [{text, share}]]
+  el.innerHTML = `<thead><tr><th>${corner}</th>${heads.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>` +
+    rows.map(([name, cells]) => `<tr><th scope="row">${name}</th>${cells.map((c, i) =>
+      `<td data-l="${heads[i]}">${c.text}${c.share == null ? '' : `<b style="width:${(100 * c.share).toFixed(1)}%"></b>`}</td>`).join('')}</tr>`).join('') + '</tbody>';
+}
+const cell = (v, m, max) => v == null ? { text: 'None solved' } : { text: m[2](v), share: max ? v / max : 0 };
+
+function showMap(key) {
+  map = D.maps.find(m => m.key === key) || D.maps[1];
+  document.querySelectorAll('#maps button').forEach(b => b.setAttribute('aria-pressed', b.dataset.key === map.key));
+  $('race').innerHTML = map.runs.map(r => `<figure><h3>${r.planner}</h3><p></p>
+    <canvas role="img" aria-label="${r.planner} on the map ${map.name}: ${r.row.nodes} nodes explored, ${r.row.solved ? `path accuracy ${r.row.accuracy_pct.toFixed(1)}%` : 'no route found'}"></canvas>
+    <dl><div><dt>Explored</dt><dd>${r.row.nodes.toLocaleString('en')}</dd></div><div><dt>Accuracy</dt><dd>${r.row.solved ? r.row.accuracy_pct.toFixed(1) + '%' : 'no route'}</dd></div></dl></figure>`).join('');
+  panels = [...document.querySelectorAll('#race figure')].map((f, i) => ({
+    canvas: f.querySelector('canvas'), status: f.querySelector('p'), run: map.runs[i], count: map.runs[i].row.nodes }));
+  rate = Math.max(...panels.map(p => p.count)) / SEARCH_S;
+  total = Math.max(...panels.map(p => p.count / rate + p.run.robot.length / 3 * D.frame_s / DRIVE)) + .1;
+  playing = !still; t = still ? total : 0; label(); render();
+
+  $('one').textContent = `${map.name}: average of ${D.routes} routes`;
+  $('about').textContent = `${map.tests}. The replay above shows one route; this table averages it with ${D.routes - 1} random ones.`;
+  const max = Object.fromEntries(METRICS.map(m => [m[0], m[4] || Math.max(...D.planners.map(p => avg[map.key + '|' + p][m[0]] || 0))]));
+  table($('t1'), 'Planner', METRICS.map(m => m[1]), D.planners.map(p => [p, METRICS.map(m => cell(avg[map.key + '|' + p][m[0]], m, max[m[0]]))]));
+  const rrt = avg[map.key + '|RRT'];
+  $('n1').textContent = `RRT is random, so it ran ${D.seeds} times on each route.` +
+    (rrt.solved_pct < 100 ? ` It solved ${Math.round(rrt.solved_pct)}% of its runs here, and its accuracy, turns, drive time and follow error cover only those.` : '');
+}
+
+function showMetric() {
+  const m = METRICS[$('metric').value], keys = [...D.maps.map(x => x.key), 'all'];
+  const max = m[4] || Math.max(...keys.flatMap(k => D.planners.map(p => avg[k + '|' + p][m[0]] || 0)));
+  const partial = s => s.solved_pct < 100 && !['solved_pct', 'plan_ms', 'nodes'].includes(m[0]);
+  $('better').textContent = m[3];
+  table($('t2'), 'Planner', [...D.maps.map(x => x.name), 'All maps'], D.planners.map(p => [p, keys.map(k => {
+    const s = avg[k + '|' + p], c = cell(s[m[0]], m, max);
+    if (partial(s)) c.text += ' *';
+    return c;
+  })]));
+  $('n2').textContent = keys.some(k => D.planners.some(p => partial(avg[k + '|' + p]))) ? '* Covers only the runs that found a route. Check Routes solved before comparing.' : '';
+}
+
+if (!D) $('intro').textContent = 'No data yet. Run "python -m pathsim" in the project folder first, then reload this page.';
+else {
+  $('maps').innerHTML = D.maps.map(m => `<button type="button" data-key="${m.key}">${m.name}</button>`).join('');
+  $('maps').onclick = e => { const b = e.target.closest('button'); if (b) { history.replaceState(null, '', '#' + b.dataset.key); showMap(b.dataset.key); } };
+  $('metric').innerHTML = METRICS.map((m, i) => `<option value="${i}"${m[0] === 'accuracy_pct' ? ' selected' : ''}>${m[1]}</option>`).join('');
+  $('metric').onchange = showMetric;
+  $('toggle').onclick = () => { if (!playing && t >= total) t = 0; playing = !playing; label(); render(); };
+  $('time').oninput = e => { playing = false; t = total * e.target.value / 1000; label(); panels.forEach(draw); };
+  const a = avg['all|A*'], d = avg['all|Dijkstra'];
+  $('intro').textContent += ` Over all maps, A* explored ${Math.round(100 * a.nodes / d.nodes)}% as many cells as Dijkstra and its paths were just as short.`;
+  readColours(); showMap(location.hash.slice(1)); showMetric();
+  const recolour = () => { readColours(); render(); };
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', recolour);
+  new MutationObserver(recolour).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  addEventListener('hashchange', () => showMap(location.hash.slice(1)));
+  new ResizeObserver(render).observe($('race'));
+  requestAnimationFrame(now => { last = now; tick(now); });
+}
+}
+</script>
+</body>
+</html>
